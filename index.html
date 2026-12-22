@@ -100,7 +100,7 @@
       </div>
 
       <div class="manual-row">
-        <input type="text" id="searchQueryInput" value="Nike arched block swoosh brown" placeholder="Enter specific tag, style code, or visual query..." />
+        <input type="text" id="searchQueryInput" value="Nike swoosh brown t-shirt" placeholder="Brand + model/graphic + item type (e.g. Carhartt Detroit jacket)..." />
         <button type="button" class="btn-solid" id="searchBtn">Search</button>
       </div>
 
@@ -117,7 +117,7 @@
     <section class="card">
       <div class="card-title">
         <span>2. Evidence Report &amp; eBay Comps</span>
-        <span id="itemTitleLabel" class="accent-text">Nike Arched Block Swoosh Tee</span>
+        <span id="itemTitleLabel" class="accent-text">Nike Swoosh Brown T-Shirt</span>
       </div>
 
       <div class="evidence-box" id="evidenceBox">
@@ -142,19 +142,19 @@
       </div>
 
       <div class="links-grid">
-        <a id="linkEbaySold" class="comp-link ebay-sold" href="https://www.ebay.com/sch/i.html?_nkw=Nike+arched+block+swoosh+brown&LH_Sold=1&LH_Complete=1&_sop=13" target="_blank" rel="noopener">
+        <a id="linkEbaySold" class="comp-link ebay-sold" href="https://www.ebay.com/sch/i.html?_nkw=Nike+swoosh+brown+t-shirt&LH_Sold=1&LH_Complete=1&_sop=13" target="_blank" rel="noopener">
           🟢 eBay SOLD Comps (Recent First)
         </a>
-        <a id="linkEbayExactSold" class="comp-link" href="https://www.ebay.com/sch/i.html?_nkw=%22Nike+arched+block+swoosh+brown%22&LH_Sold=1&LH_Complete=1&_sop=13" target="_blank" rel="noopener">
+        <a id="linkEbayExactSold" class="comp-link" href="https://www.ebay.com/sch/i.html?_nkw=%22Nike+swoosh+brown+t-shirt%22&LH_Sold=1&LH_Complete=1&_sop=13" target="_blank" rel="noopener">
           🎯 eBay Exact Phrase SOLD
         </a>
-        <a id="linkEbayActive" class="comp-link" href="https://www.ebay.com/sch/i.html?_nkw=Nike+arched+block+swoosh+brown&_sop=15" target="_blank" rel="noopener">
+        <a id="linkEbayActive" class="comp-link" href="https://www.ebay.com/sch/i.html?_nkw=Nike+swoosh+brown+t-shirt&_sop=15" target="_blank" rel="noopener">
           🔵 eBay ACTIVE (Lowest + Ship)
         </a>
-        <a id="linkPoshSold" class="comp-link" href="https://poshmark.com/search?query=Nike%20arched%20block%20swoosh%20brown&availability=sold_out" target="_blank" rel="noopener">
+        <a id="linkPoshSold" class="comp-link" href="https://poshmark.com/search?query=Nike%20swoosh%20brown%20t-shirt&availability=sold_out" target="_blank" rel="noopener">
           🩷 Poshmark SOLD
         </a>
-        <a id="linkDepopSold" class="comp-link" href="https://www.google.com/search?q=site%3Adepop.com+%22Sold%22+Nike+arched+block+swoosh+brown" target="_blank" rel="noopener">
+        <a id="linkDepopSold" class="comp-link" href="https://www.google.com/search?q=site%3Adepop.com+%22Sold%22+Nike+swoosh+brown+t-shirt" target="_blank" rel="noopener">
           🔎 Depop Sold X-Ray
         </a>
       </div>
@@ -186,19 +186,42 @@
 
       <div class="direct-comps-panel">
         <div class="direct-comps-header">
-          <span>Verified Sold Comps &amp; DB Cache</span>
+          <span>Verified Comps &amp; Multi-DB Valuation</span>
           <span id="compsFeedMeta" class="muted-text">Ready for query</span>
         </div>
 
         <div class="comp-source-bar">
           <span id="compSourceBadge" class="comp-source-badge">Waiting for query</span>
-          <button type="button" class="mini-refresh-btn" id="refreshLiveCompsBtn">↻ Refresh Live</button>
+          <div class="comp-action-btns">
+            <button type="button" class="mini-scour-btn" id="scourAllBtn" title="Scour eBay Sold, Poshmark Sold, Mercari Sold, and eBay Active">⚡ Scour All DBs</button>
+            <button type="button" class="mini-refresh-btn" id="refreshLiveCompsBtn">↻ Refresh</button>
+          </div>
+        </div>
+
+        <div class="condition-filter-row">
+          <label for="conditionSelect">Target Condition</label>
+          <select id="conditionSelect">
+            <option value="new">New / NWT (×1.35)</option>
+            <option value="like_new">Like New / Excellent (×1.15)</option>
+            <option value="good" selected>Good / Pre-Owned (×1.00)</option>
+            <option value="fair">Fair / Worn (×0.80)</option>
+            <option value="poor">Flawed / Poor (×0.60)</option>
+          </select>
         </div>
 
         <div id="compsStatsBox" class="comps-stats-box hidden">
+          <div class="est-price-hero">
+            <div>
+              <small>Est. Resell Price (Adjusted)</small>
+              <strong id="estResalePrice">—</strong>
+            </div>
+            <span id="estPriceConfidenceBadge" class="confidence-pill med">Confidence: —</span>
+          </div>
+          <div id="estPriceNote" class="est-price-note"></div>
+
           <div class="comps-stats-grid">
             <div class="comp-stat">
-              <small>IQR Median</small>
+              <small>Sold Median</small>
               <strong id="statMedianSold">—</strong>
             </div>
             <div class="comp-stat">
@@ -215,11 +238,13 @@
             </div>
           </div>
           <div id="platformBreakdownRow" class="platform-pills-row"></div>
+          <div id="sourcesDiagnosticsRow" class="sources-diag-row"></div>
           <div id="compsWarningNote" class="comps-warning hidden"></div>
         </div>
 
         <div id="cachedCompsList" class="cached-comps-list hidden"></div>
         <div id="directCompsList" class="direct-comps-list"></div>
+        <div id="ebayActiveStatus" class="ebay-active-status hidden"></div>
         <div id="ebayApiResults" class="api-results hidden"></div>
       </div>
     </section>
