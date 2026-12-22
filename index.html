@@ -14,6 +14,7 @@
       <span class="brand-badge">Evidence + JS</span>
     </div>
     <div class="header-actions">
+      <span class="status-pill db-pill" id="dbStatsPill" title="Local database stats">DB: —</span>
       <span class="status-pill" id="backendStatus">Checking Java...</span>
       <button type="button" class="icon-btn" id="openSettingsBtn">⚙️ Key</button>
     </div>
@@ -23,7 +24,7 @@
     <section class="card">
       <div class="card-title">
         <span>1. Scan Item & Angles</span>
-        <span id="modelBadge" class="accent-text">gemini-3.5-flash-lite</span>
+        <span id="modelBadge" class="accent-text">gemini-3.8-flash</span>
       </div>
 
       <div class="capture-grid">
@@ -113,53 +114,9 @@
       </div>
     </section>
 
-    <section class="card" id="valueCard">
-      <div class="card-title">
-        <span>2. Estimated Value</span>
-        <span id="valueSourceBadge" class="muted-text">Scan an item to estimate</span>
-      </div>
-      <div id="verdictBanner" class="verdict hidden"></div>
-      <div class="metrics-row">
-        <div class="metric-box">
-          <small>Est. resale price</small>
-          <strong id="valueEstimate">—</strong>
-        </div>
-        <div class="metric-box">
-          <small>Likely range</small>
-          <strong id="valueRange">—</strong>
-        </div>
-        <div class="metric-box">
-          <small>Confidence</small>
-          <strong id="valueConfidence">—</strong>
-        </div>
-      </div>
-      <div id="valueTraits" class="trait-row"></div>
-      <p id="valueNote" class="tip-box">Scan or search an item to see its value, based on real eBay listings.</p>
-    </section>
-
     <section class="card">
       <div class="card-title">
-        <span>3. Matches &amp; Listings</span>
-        <span id="listingsMeta" class="muted-text">Run a scan or search</span>
-      </div>
-      <div id="visualBlock" class="hidden">
-        <div class="listing-group-title">Visual matches</div>
-        <div id="visualNote" class="tip-box hidden"></div>
-        <div id="visualList" class="visual-grid"></div>
-      </div>
-      <div class="listing-group-title">Sold on eBay</div>
-      <div id="soldNote" class="tip-box hidden"></div>
-      <div id="soldList" class="listing-list"></div>
-      <div class="listing-group-title">Active on eBay</div>
-      <div id="activeList" class="listing-list">
-        <div class="empty-history">Listings appear here after a scan or search.</div>
-      </div>
-      <p class="muted-text listing-footnote">Poshmark and Depop don't share public data, so open them from the links in the next section.</p>
-    </section>
-
-    <section class="card">
-      <div class="card-title">
-        <span>4. Evidence Report &amp; Comp Links</span>
+        <span>2. Evidence Report &amp; eBay Comps</span>
         <span id="itemTitleLabel" class="accent-text">Nike Arched Block Swoosh Tee</span>
       </div>
 
@@ -189,7 +146,7 @@
           🟢 eBay SOLD Comps (Recent First)
         </a>
         <a id="linkEbayExactSold" class="comp-link" href="https://www.ebay.com/sch/i.html?_nkw=%22Nike+arched+block+swoosh+brown%22&LH_Sold=1&LH_Complete=1&_sop=13" target="_blank" rel="noopener">
-          🎯 eBay Closest-Match SOLD
+          🎯 eBay Exact Phrase SOLD
         </a>
         <a id="linkEbayActive" class="comp-link" href="https://www.ebay.com/sch/i.html?_nkw=Nike+arched+block+swoosh+brown&_sop=15" target="_blank" rel="noopener">
           🔵 eBay ACTIVE (Lowest + Ship)
@@ -229,17 +186,53 @@
 
       <div class="direct-comps-panel">
         <div class="direct-comps-header">
-          <span>Open full searches</span>
+          <span>Verified Sold Comps &amp; DB Cache</span>
           <span id="compsFeedMeta" class="muted-text">Ready for query</span>
         </div>
+
+        <div class="comp-source-bar">
+          <span id="compSourceBadge" class="comp-source-badge">Waiting for query</span>
+          <button type="button" class="mini-refresh-btn" id="refreshLiveCompsBtn">↻ Refresh Live</button>
+        </div>
+
+        <div id="compsStatsBox" class="comps-stats-box hidden">
+          <div class="comps-stats-grid">
+            <div class="comp-stat">
+              <small>IQR Median</small>
+              <strong id="statMedianSold">—</strong>
+            </div>
+            <div class="comp-stat">
+              <small>P25 – P75</small>
+              <strong id="statP25P75">—</strong>
+            </div>
+            <div class="comp-stat">
+              <small>Trimmed Avg</small>
+              <strong id="statAvgSold">—</strong>
+            </div>
+            <div class="comp-stat">
+              <small>Sample</small>
+              <strong id="statSampleSize">—</strong>
+            </div>
+          </div>
+          <div id="platformBreakdownRow" class="platform-pills-row"></div>
+          <div id="compsWarningNote" class="comps-warning hidden"></div>
+        </div>
+
+        <div id="cachedCompsList" class="cached-comps-list hidden"></div>
         <div id="directCompsList" class="direct-comps-list"></div>
+        <div id="ebayApiResults" class="api-results hidden"></div>
       </div>
     </section>
 
     <section class="card">
       <div class="card-title">
-        <span>5. Profit &amp; Max Buy Calculator</span>
+        <span>3. Profit &amp; Max Buy Calculator</span>
         <span id="calcSourceBadge" class="muted-text">Java /api/calc</span>
+      </div>
+
+      <div class="calc-source-row">
+        <span id="targetPriceSourceBadge" class="comp-source-badge subtle">Target Price: Manual / AI</span>
+        <button type="button" class="mini-clear-btn" id="toggleLogSaleBtn">+ Log Actual Sale</button>
       </div>
 
       <div class="calc-grid">
@@ -275,16 +268,69 @@
           <strong id="roiDisplay">0%</strong>
         </div>
       </div>
+
+      <div id="logSaleDrawer" class="log-sale-drawer hidden">
+        <div class="log-sale-header">
+          <span>Log Actual Sale to Ledger</span>
+          <button type="button" class="mini-clear-btn" id="closeLogSaleBtn">Close</button>
+        </div>
+        <div class="log-sale-grid">
+          <label class="field">
+            <span>Platform</span>
+            <select id="salePlatformInput">
+              <option value="ebay">eBay</option>
+              <option value="poshmark">Poshmark</option>
+              <option value="depop">Depop</option>
+              <option value="mercari">Mercari</option>
+              <option value="grailed">Grailed</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Buy Cost ($)</span>
+            <input type="number" id="logBuyCostInput" min="0" step="0.01" placeholder="12.00" />
+          </label>
+          <label class="field">
+            <span>Sold Price ($)</span>
+            <input type="number" id="logSoldPriceInput" min="0" step="0.01" placeholder="45.00" />
+          </label>
+          <label class="field">
+            <span>Fees ($)</span>
+            <input type="number" id="logFeesInput" min="0" step="0.01" placeholder="6.52" />
+          </label>
+          <label class="field">
+            <span>Shipping ($)</span>
+            <input type="number" id="logShippingInput" min="0" step="0.01" placeholder="0.00" />
+          </label>
+          <label class="field">
+            <span>Days to Sell</span>
+            <input type="number" id="logDaysInput" min="0" step="1" placeholder="14" />
+          </label>
+        </div>
+        <div class="log-sale-footer">
+          <span id="logSaleNetPreview" class="log-net-preview">Net Profit: —</span>
+          <button type="button" class="btn-solid" id="saveSaleBtn">Save Sale</button>
+        </div>
+        <div id="logSaleStatus" class="log-sale-status hidden"></div>
+      </div>
     </section>
 
     <section class="card" id="recentScansCard">
       <div class="card-title">
-        <span>6. Recent Scans</span>
-        <button type="button" class="mini-clear-btn" id="clearHistoryBtn">Clear History</button>
+        <span>4. Recent Scans &amp; My Sales</span>
+        <div class="card-title-actions">
+          <button type="button" class="mini-clear-btn active-tab" id="tabRecentBtn">Scans</button>
+          <button type="button" class="mini-clear-btn" id="tabSalesBtn">My Sales</button>
+          <button type="button" class="mini-clear-btn" id="clearHistoryBtn">Clear</button>
+        </div>
       </div>
-      <div id="collectionTotal" class="collection-total"></div>
       <div id="recentScansList" class="recent-scans-list">
         <div class="empty-history">No scans saved yet. Run a scan or search to log items here.</div>
+      </div>
+      <div id="mySalesPanel" class="my-sales-panel hidden">
+        <div id="mySalesSummary" class="sales-summary-bar"></div>
+        <div id="mySalesList" class="recent-scans-list">
+          <div class="empty-history">No personal sales logged yet.</div>
+        </div>
       </div>
     </section>
   </main>
