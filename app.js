@@ -5,9 +5,10 @@ const GEMINI_PRIMARY_MODEL = "gemini-3.8-flash";
 const GEMINI_FALLBACK_MODEL = "gemini-3.5-flash-lite";
 let backendAvailable = false;
 let soldCompsConfigured = false;
+let ebayConfigured = false;
 let dbMode = "offline";
-let currentQuery = "Nike arched block swoosh brown";
-let currentScanContext = { title: "", query: "", brand: "", eraTag: "", rnCode: "" };
+let currentQuery = "Nike swoosh brown t-shirt";
+let currentScanContext = { title: "", query: "", brand: "", category: "", eraTag: "", rnCode: "" };
 
 const multiPhotos = {
   tag: null,
@@ -31,14 +32,14 @@ function setStatusBadge(text, isOnline) {
 }
 
 function buildCompQuery(text, maxWords) {
-  const limit = maxWords || 7;
+  const limit = maxWords || 6;
   return String(text || "")
     .replace(/[^a-zA-Z0-9\s-]/g, " ")
-    .replace(/\b(vintage|mens|womens|used|new|pre-owned|shirt|t-shirt|tee|top|item|garment)\b/gi, " ")
+    .replace(/\b(used|new|pre-owned|preowned|nwt|nwot|euc|guc|bnwt|mens|men|womens|women|unisex|adult|item|garment|clothing|apparel|authentic|genuine|rare|htf|with|and|the|for|from|size|sz|lot)\b/gi, " ")
     .replace(/\s+/g, " ")
     .trim()
     .split(" ")
-    .filter(Boolean)
+    .filter(function (w, idx, arr) { return Boolean(w) && arr.indexOf(w) === idx; })
     .slice(0, limit)
     .join(" ");
 }
@@ -127,9 +128,17 @@ function renderDirectCompsFeed(cleanQuery, exactPlus, plus) {
     }
   ];
 
-  const modeNote = backendAvailable
-    ? '<div class="empty-history">Live eBay Browse API active for this query.</div>'
-    : '<div class="empty-history">Browser-Only Mode: live API rows require the Java backend with eBay API keys. Use the direct eBay comp links below:</div>';
+  let modeNote;
+  if (!backendAvailable) {
+    modeNote = '<div class="empty-history">Browser-Only Mode: start ThriftScanServer for multi-DB comps &amp; pricing. Direct marketplace links:</div>';
+  } else if (!soldCompsConfigured && !ebayConfigured) {
+    modeNote = '<div class="empty-history">Java DB Online, but no live API keys are set (SOLDCOMPS_API_KEY / EBAY_CLIENT_ID). Direct marketplace links:</div>';
+  } else {
+    const activeSources = [];
+    if (soldCompsConfigured) activeSources.push("SoldComps");
+    if (ebayConfigured) activeSources.push("eBay Browse");
+    modeNote = '<div class="empty-history">Live APIs ready (' + activeSources.join(" + ") + '). Direct marketplace links:</div>';
+  }
 
   listEl.innerHTML = modeNote + rows.map(function (r) {
     return (
@@ -146,7 +155,7 @@ function renderDirectCompsFeed(cleanQuery, exactPlus, plus) {
 }
 
 function updateCompLinks(query, opts) {
-  const clean = buildCompQuery(query, 7) || "Nike arched block swoosh brown";
+  const clean = buildCompQuery(query, 6) || "Nike swoosh brown t-shirt";
   currentQuery = clean;
   if ($("searchQueryInput")) $("searchQueryInput").value = clean;
 
@@ -459,11 +468,19 @@ function formatMoney(num) {
   return isFinite(n) ? "$" + n.toFixed(2) : "—";
 }
 
+function getSelectedCondition() {
+  return ($("conditionSelect") && $("conditionSelect").value) || "good";
+}
+
 function renderSoldCompsPanel(data, fallbackSuggested) {
   const statsBox = $("compsStatsBox");
   const listEl = $("cachedCompsList");
   const warningEl = $("compsWarningNote");
   const breakdownEl = $("platformBreakdownRow");
+  const diagEl = $("sourcesDiagnosticsRow");
+  const estPriceEl = $("estResalePrice");
+  const estConfEl = $("estPriceConfidenceBadge");
+  const estNoteEl = $("estPriceNote");
 
   if (!data) {
     setCompSourceBadge("Browser-Only Mode", "offline");
@@ -476,56 +493,96 @@ function renderSoldCompsPanel(data, fallbackSuggested) {
   }
 
   const sampleSize = Number(data.sampleSize) || 0;
+  const soldCount = Number(data.soldCount) || 0;
+  const activeCount = Number(data.activeCount) || 0;
   const rawCount = Number(data.rawCount) || 0;
   const freshCount = Number(data.freshCompsCount) || 0;
   const mySalesCount = Number(data.mySalesCount) || 0;
   const mySalesMedian = Number(data.mySalesMedian) || 0;
   const medianSold = Number(data.medianSoldPrice) || 0;
+  const estResale = Number(data.estimatedResalePrice || data.recommendedPrice) || 0;
+  const activeMedian = Number(data.activeMedianPrice) || 0;
   const p25 = Number(data.p25Price) || 0;
   const p75 = Number(data.p75Price) || 0;
   const avgSold = Number(data.averageSoldPrice) || 0;
   const outliersRemoved = Number(data.outliersRemoved) || 0;
+  const confScore = Number(data.confidenceScore) || 0;
+  const confLabel = data.confidenceLabel || "Low";
 
   if (mySalesCount >= 3 && mySalesMedian > 0) {
     setCompSourceBadge("Your Past Sales (" + mySalesCount + ")", "personal");
   } else if (data.usedLiveApi && (data.newSavedCount || 0) > 0) {
-    setCompSourceBadge("Live SoldComps + Saved (" + freshCount + ")", "live");
-  } else if (freshCount > 0) {
-    setCompSourceBadge("Local DB Cache (" + freshCount + " comps)", "cache");
-  } else if (data.soldCompsConfigured) {
-    setCompSourceBadge("No Matching Comps (0)", "");
+    setCompSourceBadge("Live Multi-DB + Saved (" + freshCount + ")", "live");
+  } else if (soldCount > 0) {
+    setCompSourceBadge("Local DB Cache (" + soldCount + " sold" + (activeCount ? ", " + activeCount + " act" : "") + ")", "cache");
+  } else if (activeCount > 0) {
+    setCompSourceBadge("Active Market Est. (" + activeCount + " active)", "cache");
+  } else if (data.soldCompsConfigured || data.ebayConfigured) {
+    setCompSourceBadge("0 Comps Matched", "");
   } else {
-    setCompSourceBadge("Cache Empty — Set SOLDCOMPS_API_KEY", "offline");
+    setCompSourceBadge("No API Keys — Local DB Only", "offline");
   }
 
   if (statsBox) {
-    if (sampleSize > 0 || mySalesCount > 0 || data.warning) {
-      statsBox.classList.remove("hidden");
-      if ($("statMedianSold")) $("statMedianSold").textContent = sampleSize > 0 ? formatMoney(medianSold) : "—";
-      if ($("statP25P75")) $("statP25P75").textContent = sampleSize > 0 ? ("$" + p25.toFixed(0) + "–$" + p75.toFixed(0)) : "—";
-      if ($("statAvgSold")) $("statAvgSold").textContent = sampleSize > 0 ? formatMoney(avgSold) : "—";
-      if ($("statSampleSize")) {
-        $("statSampleSize").textContent = sampleSize > 0
-          ? (sampleSize + (outliersRemoved > 0 ? " (-" + outliersRemoved + ")" : "/" + rawCount))
-          : "0";
+    statsBox.classList.remove("hidden");
+    if (estPriceEl) {
+      estPriceEl.textContent = estResale > 0 ? formatMoney(estResale) : (fallbackSuggested > 0 ? ("~" + formatMoney(fallbackSuggested)) : "—");
+    }
+    if (estConfEl) {
+      estConfEl.textContent = estResale > 0 ? (confLabel + " • " + confScore + "%") : "No comps";
+      estConfEl.className = "confidence-pill " + (confScore >= 75 ? "high" : (confScore >= 45 ? "med" : "low"));
+    }
+    if (estNoteEl) {
+      const notes = Array.isArray(data.valuationNotes) ? data.valuationNotes.slice() : [];
+      if (Array.isArray(data.queriesTried) && data.queriesTried.length > 1) {
+        notes.push("Tried: " + data.queriesTried.join(" → "));
       }
-    } else {
-      statsBox.classList.add("hidden");
+      estNoteEl.textContent = notes.join(" • ");
+    }
+
+    if ($("statMedianSold")) {
+      $("statMedianSold").textContent = sampleSize > 0
+        ? formatMoney(medianSold)
+        : (activeMedian > 0 ? (formatMoney(activeMedian) + " ask") : "—");
+    }
+    if ($("statP25P75")) {
+      $("statP25P75").textContent = (p25 > 0 || p75 > 0)
+        ? ("$" + p25.toFixed(0) + "–$" + p75.toFixed(0))
+        : "—";
+    }
+    if ($("statAvgSold")) {
+      $("statAvgSold").textContent = sampleSize > 0 ? formatMoney(avgSold) : "—";
+    }
+    if ($("statSampleSize")) {
+      const sampleTxt = soldCount > 0
+        ? (sampleSize + " sold" + (outliersRemoved > 0 ? " (-" + outliersRemoved + ")" : ""))
+        : (activeCount > 0 ? (activeCount + " active") : ("0/" + rawCount));
+      $("statSampleSize").textContent = sampleTxt;
     }
   }
 
   if (breakdownEl) {
     const pills = [];
     if (mySalesCount > 0) {
-      pills.push('<span class="platform-pill mine">Your Sales: ' + mySalesCount + ' • med ' + formatMoney(mySalesMedian) + "</span>");
+      pills.push('<span class="platform-pill mine">Your Sales: ' + mySalesCount + " • med " + formatMoney(mySalesMedian) + "</span>");
     }
     const pb = data.platformBreakdown || {};
     Object.keys(pb).forEach(function (plat) {
       const info = pb[plat];
       if (!info) return;
-      pills.push('<span class="platform-pill">' + escapeHtml(plat) + ": " + info.count + " • " + formatMoney(info.median) + "</span>");
+      const tag = info.type === "active" ? " ask" : " sold";
+      pills.push('<span class="platform-pill">' + escapeHtml(plat) + ": " + info.count + tag + " • " + formatMoney(info.median) + "</span>");
     });
     breakdownEl.innerHTML = pills.join("");
+  }
+
+  if (diagEl) {
+    const sources = Array.isArray(data.sourcesChecked) ? data.sourcesChecked : [];
+    diagEl.innerHTML = sources.map(function (s) {
+      const st = String(s.status || "empty");
+      const text = s.name + ": " + (st === "unconfigured" ? "no key" : (st === "error" ? "err" : s.count));
+      return '<span class="diag-pill ' + escapeHtml(st) + '" title="' + escapeHtml(s.detail || "") + '">' + escapeHtml(text) + "</span>";
+    }).join("");
   }
 
   if (warningEl) {
@@ -538,49 +595,59 @@ function renderSoldCompsPanel(data, fallbackSuggested) {
     }
   }
 
-  // Auto-populate Target Sale ($) preferring 3+ personal sales, then IQR median, else fallback
+  // Auto-populate Target Sale ($) using blended condition-adjusted estimate
   const saleInput = $("salePriceInput");
   if (saleInput) {
-    if (mySalesCount >= 3 && mySalesMedian > 0) {
-      saleInput.value = mySalesMedian.toFixed(2);
-      setTargetPriceSourceBadge("Target: Your Past Sales (" + mySalesCount + ")", "personal");
-      calculateProfitAndMaxBuy();
-    } else if (medianSold > 0) {
-      saleInput.value = medianSold.toFixed(2);
-      setTargetPriceSourceBadge(
-        data.usedLiveApi ? "Target: Live IQR Median (" + sampleSize + ")" : "Target: DB Cache IQR Median (" + sampleSize + ")",
-        data.usedLiveApi ? "live" : "cache"
-      );
+    if (estResale > 0) {
+      saleInput.value = estResale.toFixed(2);
+      const srcMap = {
+        my_sales: ["Target: Your Past Sales (" + mySalesCount + ")", "personal"],
+        sold_iqr: ["Target: Sold IQR (" + sampleSize + ", " + (data.conditionLabel || "Good") + ")", data.usedLiveApi ? "live" : "cache"],
+        blended_sold_active: ["Target: Blended Sold+Active (" + confLabel + ")", "live"],
+        sold_thin: ["Target: Thin Sold (" + sampleSize + " comp)", "cache"],
+        active_estimate: ["Target: Active Est. ×0.80 (" + activeCount + ")", "cache"]
+      };
+      const badgePair = srcMap[data.priceSource] || ["Target: Multi-DB Estimate", "cache"];
+      setTargetPriceSourceBadge(badgePair[0], badgePair[1]);
       calculateProfitAndMaxBuy();
     } else if (fallbackSuggested && fallbackSuggested > 0) {
       saleInput.value = Number(fallbackSuggested).toFixed(2);
-      setTargetPriceSourceBadge("Target: AI Estimate", "");
+      setTargetPriceSourceBadge("Target: AI Estimate (0 comps)", "");
       calculateProfitAndMaxBuy();
     }
   }
 
   if (listEl) {
-    const items = Array.isArray(data.items) ? data.items.slice(0, 8) : [];
+    const items = Array.isArray(data.items) ? data.items.slice(0, 15) : [];
     if (!items.length) {
-      listEl.classList.add("hidden");
-      listEl.innerHTML = "";
+      listEl.classList.remove("hidden");
+      listEl.innerHTML = '<div class="empty-history">No matching comps yet. Try a shorter query (e.g. brand + item type), click <b>⚡ Scour All DBs</b>, or check your API key badges above.</div>';
     } else {
       listEl.classList.remove("hidden");
       listEl.innerHTML = items.map(function (it) {
         const href = it.url || "#";
         const ship = Number(it.shippingPrice) || 0;
+        const pType = String(it.priceType || "sold").toLowerCase();
+        const tagClass = pType === "active" ? "active" : (pType === "best_offer" ? "bo" : "sold");
+        const tagText = pType === "active" ? "ACTIVE" : (pType === "best_offer" ? "BO" : "SOLD");
         const metaParts = [String(it.platform || "ebay").toUpperCase()];
+        if (it.relevanceScore) metaParts.push(it.relevanceScore + "% match");
         if (it.conditionLabel) metaParts.push(it.conditionLabel);
-        if (it.soldAt) metaParts.push(it.soldAt);
+        if (it.soldAt && pType !== "active") metaParts.push(it.soldAt);
+
+        const rawTotal = Number(it.totalPrice) || (Number(it.soldPrice) + ship);
+        const adj = Number(it.adjustedPrice) || rawTotal;
+        const showAdj = Math.abs(adj - rawTotal) >= 1.5;
+
         return (
           '<a class="cached-comp-row" href="' + escapeHtml(href) + '" target="_blank" rel="noopener">' +
           '<div class="cached-comp-main">' +
-          '<span class="cached-comp-title">' + escapeHtml(it.title || data.query) + "</span>" +
+          '<span class="cached-comp-title"><span class="comp-type-tag ' + tagClass + '">' + tagText + "</span>" + escapeHtml(it.title || data.query) + "</span>" +
           '<span class="cached-comp-meta">' + escapeHtml(metaParts.join(" • ")) + "</span>" +
           "</div>" +
           '<div class="cached-comp-price">' +
           "<strong>" + formatMoney(it.soldPrice) + "</strong>" +
-          "<small>" + (ship > 0 ? "+" + formatMoney(ship) + " ship" : "free ship") + "</small>" +
+          "<small>" + (ship > 0 ? "+" + formatMoney(ship) + " ship" : "free ship") + (showAdj ? " → " + formatMoney(adj) : "") + "</small>" +
           "</div>" +
           "</a>"
         );
@@ -591,7 +658,7 @@ function renderSoldCompsPanel(data, fallbackSuggested) {
 
 async function fetchSoldComps(query, opts) {
   const options = opts || {};
-  const cleanQ = buildCompQuery(query || currentQuery, 7);
+  const cleanQ = buildCompQuery(query || currentQuery, 6);
   if (!cleanQ) return;
 
   if (!backendAvailable) {
@@ -600,15 +667,21 @@ async function fetchSoldComps(query, opts) {
   }
 
   const refreshBtn = $("refreshLiveCompsBtn");
+  const scourBtn = $("scourAllBtn");
   if (refreshBtn) {
     refreshBtn.disabled = true;
-    refreshBtn.textContent = options.refresh ? "Refreshing..." : "Checking DB...";
+    refreshBtn.textContent = options.refresh ? "Loading..." : "Checking...";
   }
-  setCompSourceBadge(options.refresh ? "Refreshing SoldComps..." : "Checking Local DB...", "cache");
+  if (scourBtn) {
+    scourBtn.disabled = true;
+    if (options.scour) scourBtn.textContent = "Scouring...";
+  }
+  setCompSourceBadge(options.scour ? "Scouring eBay + Posh + Mercari..." : (options.refresh ? "Refreshing live comps..." : "Checking Local DB..."), "cache");
 
   try {
-    const params = new URLSearchParams({ q: cleanQ });
+    const params = new URLSearchParams({ q: cleanQ, condition: options.condition || getSelectedCondition() });
     if (options.refresh) params.set("refresh", "1");
+    if (options.scour) params.set("scour", "1");
     if (options.brand) params.set("brand", options.brand);
     if (options.category) params.set("category", options.category);
     if (options.era) params.set("era", options.era);
@@ -629,7 +702,11 @@ async function fetchSoldComps(query, opts) {
   } finally {
     if (refreshBtn) {
       refreshBtn.disabled = !backendAvailable;
-      refreshBtn.textContent = "↻ Refresh Live";
+      refreshBtn.textContent = "↻ Refresh";
+    }
+    if (scourBtn) {
+      scourBtn.disabled = !backendAvailable;
+      scourBtn.textContent = "⚡ Scour All DBs";
     }
   }
 }
@@ -829,12 +906,16 @@ async function submitActualSale() {
 
 async function checkJavaBackend() {
   const refreshBtn = $("refreshLiveCompsBtn");
+  const scourBtn = $("scourAllBtn");
   if (window.location.protocol === "file:") {
     backendAvailable = false;
     soldCompsConfigured = false;
+    ebayConfigured = false;
     dbMode = "offline";
     setStatusBadge("Browser-Only Mode", false);
     if (refreshBtn) refreshBtn.disabled = true;
+    if (scourBtn) scourBtn.disabled = true;
+    renderDirectCompsFeed(currentQuery);
     renderSoldCompsPanel(null, 0);
     updateDbStatsPill(0, 0, "offline", []);
     fetchMySales();
@@ -847,26 +928,37 @@ async function checkJavaBackend() {
     const data = await res.json();
     backendAvailable = true;
     soldCompsConfigured = Boolean(data.soldCompsConfigured);
+    ebayConfigured = Boolean(data.ebayConfigured);
     dbMode = data.dbMode || "jsonl";
     if (refreshBtn) refreshBtn.disabled = false;
+    if (scourBtn) scourBtn.disabled = false;
 
     const parts = [];
-    if (data.ebayConfigured) parts.push("eBay");
-    if (data.soldCompsConfigured) parts.push("SoldComps");
+    if (ebayConfigured) parts.push("eBay");
+    if (soldCompsConfigured) parts.push("SoldComps");
     const label = parts.length
       ? ("Java + " + parts.join("/") + " (" + dbMode.toUpperCase() + ")")
-      : ("Java Online (" + dbMode.toUpperCase() + ")");
+      : ("Java Online — No API Keys (" + dbMode.toUpperCase() + ")");
     setStatusBadge(label, true);
 
+    renderDirectCompsFeed(currentQuery);
     fetchDbStats();
     fetchMySales();
-    fetchSoldComps(currentQuery);
+    fetchSoldComps(currentQuery, {
+      brand: currentScanContext.brand,
+      category: currentScanContext.category,
+      era: currentScanContext.eraTag,
+      rn: currentScanContext.rnCode
+    });
   } catch (_) {
     backendAvailable = false;
     soldCompsConfigured = false;
+    ebayConfigured = false;
     dbMode = "offline";
     if (refreshBtn) refreshBtn.disabled = true;
+    if (scourBtn) scourBtn.disabled = true;
     setStatusBadge("Browser-Only Mode", false);
+    renderDirectCompsFeed(currentQuery);
     renderSoldCompsPanel(null, 0);
     updateDbStatsPill(0, 0, "offline", []);
     fetchMySales();
@@ -921,6 +1013,18 @@ async function calculateProfitAndMaxBuy() {
   if ($("roiDisplay")) $("roiDisplay").textContent = buyCost > 0 ? Math.round(roiPct) + "%" : "N/A";
 }
 
+function setEbayActiveStatus(text, variant) {
+  const el = $("ebayActiveStatus");
+  if (!el) return;
+  if (!text) {
+    el.classList.add("hidden");
+    el.textContent = "";
+    return;
+  }
+  el.textContent = text;
+  el.className = "ebay-active-status" + (variant ? " " + variant : "");
+}
+
 function renderEbayApiItems(data, fallbackQuery) {
   if (!$("ebayApiResults")) return;
   if (!data || !Array.isArray(data.itemSummaries) || !data.itemSummaries.length) {
@@ -933,13 +1037,22 @@ function renderEbayApiItems(data, fallbackQuery) {
     calculateSellThroughRate();
   }
 
-  const items = data.itemSummaries.slice(0, 5);
+  const usedQ = data.queryUsed || fallbackQuery;
+  setEbayActiveStatus(
+    "eBay Active Browse API: " + data.itemSummaries.length + " shown"
+      + (typeof data.total === "number" ? " (" + data.total + " total)" : "")
+      + ' via "' + usedQ + '"',
+    "ok"
+  );
+
+  const items = data.itemSummaries.slice(0, 6);
   $("ebayApiResults").innerHTML = items.map(function (it) {
     const price = it.price && it.price.value ? "$" + Number(it.price.value).toFixed(2) : "N/A";
+    const cond = it.condition ? " • " + it.condition : "";
     const url = it.itemWebUrl || "#";
     return (
       '<a class="api-item" href="' + escapeHtml(url) + '" target="_blank" rel="noopener" style="text-decoration:none;color:inherit;">' +
-      "<span>" + escapeHtml(it.title || fallbackQuery) + "</span>" +
+      "<span>" + escapeHtml((it.title || fallbackQuery) + cond) + "</span>" +
       "<strong>" + price + "</strong>" +
       "</a>"
     );
@@ -948,16 +1061,35 @@ function renderEbayApiItems(data, fallbackQuery) {
 }
 
 async function fetchEbayBrowseItems(query) {
-  if (!backendAvailable) return;
+  if (!backendAvailable) {
+    setEbayActiveStatus("", "");
+    return;
+  }
+  if (!ebayConfigured) {
+    setEbayActiveStatus("eBay Browse API not configured — set EBAY_CLIENT_ID & EBAY_CLIENT_SECRET for live active listings.", "warn");
+    renderEbayApiItems(null, query);
+    return;
+  }
   try {
-    const res = await fetch("/api/ebay/search?q=" + encodeURIComponent(query));
+    const params = new URLSearchParams({ q: query });
+    if (currentScanContext.brand) params.set("brand", currentScanContext.brand);
+    if (currentScanContext.category) params.set("category", currentScanContext.category);
+    const res = await fetch("/api/ebay/search?" + params.toString());
     const data = await res.json();
     if (!res.ok) {
+      setEbayActiveStatus("eBay Browse API error: " + (data.error || ("HTTP " + res.status)), "err");
+      renderEbayApiItems(null, query);
+      return;
+    }
+    if (!Array.isArray(data.itemSummaries) || !data.itemSummaries.length) {
+      const tried = Array.isArray(data.queriesTried) ? data.queriesTried.join(" → ") : query;
+      setEbayActiveStatus('eBay Browse API returned 0 active listings (tried: ' + tried + ").", "warn");
       renderEbayApiItems(null, query);
       return;
     }
     renderEbayApiItems(data, query);
-  } catch (_) {
+  } catch (err) {
+    setEbayActiveStatus("eBay Browse API error: " + err.message, "err");
     renderEbayApiItems(null, query);
   }
 }
@@ -1031,12 +1163,13 @@ function buildEvidencePrompt(multiMode) {
     intro,
     "Do NOT invent tag text, RN numbers, or style codes that are not visible.",
     "Lower confidenceScore whenever a neck tag or care/style tag is missing or blurry.",
-    "Build 3 candidate queries (5-7 specific words each, avoiding generic words like 'shirt' or 'tee'):",
-    "1) Tag / Style Code query (if tag/code visible, else exact visual graphic + color)",
-    "2) Visual / Era query (graphic layout, font/arch, logo placement, color, era)",
-    "3) Broad brand + visual fallback",
+    "Build 3 HIGH-RECALL eBay search queries that REAL sellers write in titles (ALWAYS include the brand AND item type noun like t-shirt, hoodie, jacket, jeans, sneakers):",
+    "1) Primary (3-5 words): Brand + model/graphic + item type (e.g. 'Carhartt Detroit jacket' or 'Nike swoosh brown t-shirt'). Avoid overly obscure adjectives like 'arched block' or 'slightly faded'.",
+    "2) Tag/Era (4-6 words): Brand + style code/RN or era + item type (only if visible, else brand + color + item type).",
+    "3) Broad (2-3 words): Brand + item type (guaranteed to return comps).",
+    "Estimate visible condition as one of: new, like_new, good, fair, poor.",
     "Return ONLY valid JSON with keys:",
-    '{"itemName":"Specific title","estimatedEra":"e.g. Modern / Y2K / 90s","tagOrStyleCodes":"Visible codes or None visible","confidenceScore":65,"evidencePoints":["Physical observation 1","Physical observation 2"],"candidateQueries":[{"label":"Code/Tag","query":"..."},{"label":"Visual/Era","query":"..."},{"label":"Broad","query":"..."}],"ebayShortQuery":"Best primary 5-7 word query","suggestedSalePrice":45,"resellerTip":"What to check on tag/stitching before buying"}'
+    '{"itemName":"Specific title","brand":"Nike","category":"T-Shirt","estimatedCondition":"good","estimatedEra":"e.g. Modern / Y2K / 90s","tagOrStyleCodes":"Visible codes or None visible","confidenceScore":65,"evidencePoints":["Physical observation 1","Physical observation 2"],"candidateQueries":[{"label":"Best","query":"..."},{"label":"Era/Code","query":"..."},{"label":"Broad","query":"..."}],"ebayShortQuery":"Best 3-5 word query with item type","suggestedSalePrice":45,"resellerTip":"What to check on tag/stitching before buying"}'
   ].join("\n");
 }
 
@@ -1053,14 +1186,23 @@ function applyEvidenceResult(parsed, fallbackQuery, primaryBase64) {
 
   const titleText = parsed.itemName || cleanQuery;
   const suggestedNum = Number(parsed.suggestedSalePrice) || 0;
-  const brandVal = extractBrandFromText(titleText + " " + cleanQuery);
+  const brandVal = (parsed.brand && String(parsed.brand).trim()) || extractBrandFromText(titleText + " " + cleanQuery);
+  const categoryVal = (parsed.category && String(parsed.category).trim()) || "";
   const eraVal = extractEraFromText(parsed.estimatedEra || titleText);
   const rnVal = extractRnFromText(parsed.tagOrStyleCodes || "");
+
+  // Sync detected condition to dropdown
+  const validConds = ["new", "like_new", "good", "fair", "poor"];
+  const detectedCond = String(parsed.estimatedCondition || "").toLowerCase().trim();
+  if (validConds.indexOf(detectedCond) >= 0 && $("conditionSelect")) {
+    $("conditionSelect").value = detectedCond;
+  }
 
   currentScanContext = {
     title: titleText,
     query: cleanQuery,
     brand: brandVal,
+    category: categoryVal,
     eraTag: eraVal,
     rnCode: rnVal
   };
@@ -1079,11 +1221,13 @@ function applyEvidenceResult(parsed, fallbackQuery, primaryBase64) {
     report: parsed
   });
 
-  // Immediately pull DB cache / live SoldComps + IQR stats for best candidate query
+  // Immediately scour local DB + SoldComps + eBay Browse for best candidate query
   fetchSoldComps(cleanQuery, {
     brand: brandVal,
+    category: categoryVal,
     era: eraVal,
     rn: rnVal,
+    condition: getSelectedCondition(),
     fallbackSuggested: suggestedNum
   });
   fetchEbayBrowseItems(cleanQuery);
@@ -1454,13 +1598,50 @@ function initApp() {
     });
   }
 
+  if ($("searchQueryInput")) {
+    $("searchQueryInput").addEventListener("keydown", function (e) {
+      if (e.key === "Enter" && $("searchBtn")) {
+        e.preventDefault();
+        $("searchBtn").click();
+      }
+    });
+  }
+
   if ($("refreshLiveCompsBtn")) {
     $("refreshLiveCompsBtn").addEventListener("click", function () {
       fetchSoldComps(currentQuery, {
         refresh: true,
         brand: currentScanContext.brand,
+        category: currentScanContext.category,
         era: currentScanContext.eraTag,
         rn: currentScanContext.rnCode
+      });
+    });
+  }
+
+  if ($("scourAllBtn")) {
+    $("scourAllBtn").addEventListener("click", function () {
+      fetchSoldComps(currentQuery, {
+        refresh: true,
+        scour: true,
+        brand: currentScanContext.brand,
+        category: currentScanContext.category,
+        era: currentScanContext.eraTag,
+        rn: currentScanContext.rnCode
+      });
+      fetchEbayBrowseItems(currentQuery);
+    });
+  }
+
+  if ($("conditionSelect")) {
+    $("conditionSelect").addEventListener("change", function () {
+      // Re-evaluates condition-adjusted price from cached DB comps (no API credits spent)
+      fetchSoldComps(currentQuery, {
+        brand: currentScanContext.brand,
+        category: currentScanContext.category,
+        era: currentScanContext.eraTag,
+        rn: currentScanContext.rnCode,
+        condition: getSelectedCondition()
       });
     });
   }
@@ -1527,12 +1708,13 @@ function initApp() {
     $("clearHistoryBtn").addEventListener("click", clearRecentScans);
   }
 
-  const initialQuery = $("searchQueryInput") ? $("searchQueryInput").value : "Nike arched block swoosh brown";
+  const initialQuery = $("searchQueryInput") ? $("searchQueryInput").value : "Nike swoosh brown t-shirt";
   updateCompLinks(initialQuery);
   currentScanContext = {
     title: initialQuery,
     query: currentQuery,
     brand: extractBrandFromText(initialQuery),
+    category: "",
     eraTag: extractEraFromText(initialQuery),
     rnCode: extractRnFromText(initialQuery)
   };
