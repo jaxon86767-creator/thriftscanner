@@ -873,3 +873,156 @@ select {
 @media (max-width: 440px) {
   .comps-stats-grid { grid-template-columns: repeat(2, 1fr); }
 }
+
+.comp-action-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mini-scour-btn {
+  background: rgba(16, 185, 129, 0.18);
+  border: 1px solid rgba(16, 185, 129, 0.6);
+  color: #6ee7b7;
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.mini-scour-btn:hover:not(:disabled) {
+  background: rgba(16, 185, 129, 0.3);
+}
+.mini-scour-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.condition-filter-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.condition-filter-row label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #cbd5e1;
+  white-space: nowrap;
+}
+.condition-filter-row select {
+  padding: 6px 10px;
+  font-size: 0.78rem;
+  max-width: 240px;
+}
+
+.est-price-hero {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  background: rgba(16, 185, 129, 0.1);
+  border: 1px solid rgba(16, 185, 129, 0.38);
+  border-radius: 9px;
+}
+.est-price-hero small {
+  display: block;
+  font-size: 0.67rem;
+  font-weight: 700;
+  color: #a7f3d0;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.est-price-hero strong {
+  display: block;
+  font-size: 1.35rem;
+  font-weight: 900;
+  color: #6ee7b7;
+  line-height: 1.15;
+}
+.est-price-note {
+  font-size: 0.73rem;
+  color: #cbd5e1;
+  margin-bottom: 8px;
+}
+
+.sources-diag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+}
+.diag-pill {
+  font-size: 0.67rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.9);
+  color: #cbd5e1;
+}
+.diag-pill.ok, .diag-pill.hit {
+  color: #6ee7b7;
+  border-color: rgba(16, 185, 129, 0.45);
+}
+.diag-pill.empty, .diag-pill.miss {
+  color: #94a3b8;
+}
+.diag-pill.unconfigured {
+  color: #fcd34d;
+  border-color: rgba(251, 191, 36, 0.4);
+}
+.diag-pill.error {
+  color: #fca5a5;
+  border-color: rgba(248, 113, 113, 0.5);
+}
+
+.comp-type-tag {
+  display: inline-block;
+  font-size: 0.6rem;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 4px;
+  margin-right: 4px;
+  vertical-align: middle;
+  letter-spacing: 0.03em;
+}
+.comp-type-tag.sold {
+  background: rgba(16, 185, 129, 0.22);
+  color: #6ee7b7;
+}
+.comp-type-tag.bo {
+  background: rgba(251, 191, 36, 0.2);
+  color: #fde68a;
+}
+.comp-type-tag.active {
+  background: rgba(59, 130, 246, 0.22);
+  color: #93c5fd;
+}
+
+.ebay-active-status {
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid var(--border);
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+.ebay-active-status.err {
+  color: #fca5a5;
+  border-color: rgba(248, 113, 113, 0.45);
+}
+.ebay-active-status.warn {
+  color: #fde68a;
+  border-color: rgba(251, 191, 36, 0.4);
+}
+.ebay-active-status.ok {
+  color: #93c5fd;
+  border-color: rgba(96, 165, 250, 0.45);
+}
